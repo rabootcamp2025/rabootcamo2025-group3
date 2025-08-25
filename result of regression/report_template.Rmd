@@ -1,0 +1,190 @@
+---
+title: "Group3 Replication Goldin (2014)"
+author: ''
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    code_folding: hide
+    number_sections: yes
+    toc: yes
+    toc_float: yes
+    theme: flatly
+  pdf_document:
+    toc: yes
+---
+
+```{r load package, include=FALSE}
+
+knitr::opts_chunk$set(echo = TRUE,message = FALSE, warning = FALSE)
+
+library(tidyverse)
+
+```
+
+# 課題の説明
+本課題はGoldin(2014, AER)による論文"A Grand Gender Convergence: Its Last Chapter"に基づく。
+本論文は、20世紀後半に進んだ男女の賃金格差縮小の要因を分析し、残る格差は労働時間や柔軟性への報酬構造にあると指摘する。レプリケーションではこの論文で扱われる、1970年代から2010年代にかけての男女賃金格差の世代別変化を可視化する図表を再現することを目標とした。
+
+# 取り組んだ手順
+1.データの取得  
+　IPMUSからデータとそのcodebookを取得し、変数の定義や欠損値の定義について確認した。  
+2.データのクリーニング  
+　replication packageに基づき、分析に必要なダミー変数の作成やデータフレームの構築を行った。   欠損値の処理方法やどのタイミングでサンプルを絞り込むかについて、議論を深めた。  
+3.重回帰分析  
+　クリーニング後のデータフレームについて、分析に必要な変数のみを抽出した回帰用データフレー   ムを用意し、重回帰分析を行った。  
+4.結果の可視化  
+　3.で得られた結果に基づき、交互作用項の係数と性別ダミーの係数を足し合わせ、性別の違いがも   たらす賃金への影響をグラフ化した。  
+
+# 作図用のdf作成
+```{r}
+
+#回帰結果のリストの読み込み
+result_0406 <- read_rds(here::here("result of regression", "0406_result.rds"))
+result_0911 <- read_rds(here::here("result of regression", "0911_result.rds"))
+result_1970 <- read_rds(here::here("result of regression", "1970_result.rds"))
+result_1980 <- read_rds(here::here("result of regression", "1980_result.rds"))
+result_1990 <- read_rds(here::here("result of regression", "1990_result.rds"))
+result_2000 <- read_rds(here::here("result of regression", "2000_result.rds"))
+
+#df作成用のためのリスト
+ages <- c(27, 32, 37, 42, 47, 52, 57, 62, 67)
+
+results <- list(
+  result_0911,
+  result_0406,
+  result_2000,
+  result_1990,
+  result_1980,
+  result_1970
+)
+
+base_years <- c(
+  "0911" = 2010,
+  "0406" = 2005,
+  "2000" = 2000,
+  "1990" = 1990,
+  "1980" = 1980,
+  "1970" = 1970
+)
+
+#作図用df作成
+dfs <- imap(results, function(res, name) {
+  coefs <- res$coefficients
+  base_year <- base_years[[name]]  
+  
+  tibble(
+    diff = coefs[[2]] + c(0, coefs[11:18]),
+    age = ages,
+    birth_year = base_year - ages
+  )
+})
+
+df2010 <- dfs[[1]]
+df2005 <- dfs[[2]]
+df2000 <- dfs[[3]]
+df1990 <- dfs[[4]]
+df1980 <- dfs[[5]]
+df1970 <- dfs[[6]]
+
+combined_df <- bind_rows(df2010, df2005, df2000, df1990, df1980, df1970)
+combined_df <- combined_df %>% 
+  arrange(birth_year)
+```
+
+
+# レプリケーション結果(グラフ作成)
+
+```{r}
+library(ggplot2)
+library(tidyverse)
+
+#論文で削除されている行を削除
+
+df_plot <- combined_df %>% 
+  filter(birth_year >= 1923,
+         birth_year < 1983)
+
+last_points <- df_plot %>% 
+  group_by(birth_year) %>% 
+  filter(age == max(age))
+
+ggplot(df_plot, aes(x = age, y = diff, color = as.factor(birth_year))) + 
+  geom_line(aes(color = as.factor(birth_year))) + 
+  geom_point(aes(color = as.factor(birth_year))) + 
+  geom_text(
+    data = last_points,
+    aes(
+      label = birth_year,
+      color = as.factor(birth_year),
+      y = ifelse(birth_year == 1958, diff + 0.05,  diff + 0.02),
+      nudge_x = 0.05,
+      check_overlap = TRUE,
+  ))+ 
+  scale_x_continuous(position = "top",
+                     breaks = seq(20, 70, by = 5)) +
+  labs(
+    title = "Earnings Gap Among Full-Time College Graduates (Born 1923–1978)" , 
+    x = "Age" ,
+    y = "log(female/male earnings)", 
+    color = "Birth Year"
+  ) +
+  theme_classic() + 
+  theme(panel.grid.major = element_line(color = "grey80"),
+        legend.position = "none")
+
+
+```
+
+# 結果の解釈
+図により、時代が進むほど、男女賃金の格差が次第に縮小してきたことがわかった。一方で、どの世代についても、キャリアが進むにつれ格差が拡大し「４０～５０歳」で、それが特に大きくなることも確認された。  
+その理由のひとつとして、女性が若いうちに出産したことにより、昇進のチャンスが減るということが考えられる。昇進のタイミングのずれの影響が、マネジメント層となる「４０～５０歳」で顕著になっていると考察した。  
+<br>
+また、労働者が５０歳を超えると男女賃金格差が減少していく事象については、少なくとも２種類の説明が可能であると考える。  
+一つは、日本に比べ年功序列が緩やかであるために、マネジメント層として残存する高齢労働者が少ない可能性があること。  
+そしてもう一つは、child_penaltyなどで昇格が遅れた女性労働者が、遅れて同賃金水準まで昇格した可能性があることだ。  
+<br>
+いずれにせよ、この図の作成に当たって実施した重回帰分析では、勤務時間や教育年数すらコントロールしておらず、明確な因果を推定することはできない。  
+されど、賃金格差の年齢傾向を判別することの価値は、十分大きいと考える。  
+
+# 論文に掲載されているグラフの再現
+Goldinの論文では、調査設計上「５年ごと」のデータが取得できないサンプルについて、前後の期間の平均を求めることで、グラフを一部デフォルメしている。  
+本章では、その再現を試みる。
+```{r}
+#df_plotに、complete関数を適用し、すべてのyearとage組み合わせを作る
+
+df
+
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,3 +1,6 @@
+#libraryの読み込み
+library(tidyverse)
+
 #データの読み込み
 data2009 <- readRDS("D:/data_fig1/clean/cleaned_data2009")
 
@@ -14,6 +17,7 @@ data2009_partA <- data2009 %>%
   filter(educd >= 101)
 
 ##回帰分析
+library(estimatr)
 model <- lm_robust(log(incwbf09) ~ female_dummy + Iagegroup_2 + Iagegroup_3 + Iagegroup_4 + Iagegroup_5 + Iagegroup_6 + Iagegroup_7 +  Iagegroup_8 + Iagegroup_9 + 
               fage2 + fage3 + fage4 + fage5 + fage6 + fage7 + fage8 + fage9 ,
               data = data2009_partA, weights = perwt)
