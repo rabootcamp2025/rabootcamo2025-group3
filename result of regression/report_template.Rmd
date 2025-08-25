@@ -152,7 +152,49 @@ Goldinの論文では、調査設計上「５年ごと」のデータが取得�
 ```{r}
 #df_plotに、complete関数を適用し、すべてのyearとage組み合わせを作る
 
-df
+df_plot_completed <- df_plot %>% 
+  complete(age, birth_year)
+
+df_plot_completed <- df_plot_completed %>%
+  mutate(year = age + birth_year) %>% 
+  filter(year > 1969 & year < 2011)
+
+library(zoo)
+df_plot_filled <- df_plot_completed %>% 
+  mutate(diff_filled = ifelse(year == 1985 | year == 1975, na.approx(diff), diff))
+
+df_plot_remna <- drop_na(df_plot_filled,diff_filled)
+
+library(ggplot2)
+library(tidyverse)
+
+last_points2 <- df_plot_remna %>% 
+  group_by(birth_year) %>% 
+  filter(age == max(age))
+
+ggplot(df_plot_remna, aes(x = age, y = diff_filled, color = as.factor(birth_year))) + 
+  geom_line(aes(color = as.factor(birth_year))) + 
+  geom_point(aes(color = as.factor(birth_year))) + 
+  geom_text(
+    data = last_points2,
+    aes(
+      label = birth_year,
+      color = as.factor(birth_year),
+      y = ifelse(birth_year == 1958, diff + 0.05,  diff + 0.02),
+      nudge_x = 0.05,
+      check_overlap = TRUE,
+  ))+ 
+  scale_x_continuous(position = "top",
+                     breaks = seq(20, 70, by = 5)) +
+  labs(
+    title = "Earnings Gap Among Full-Time College Graduates (Born 1923–1978)_rev" , 
+    x = "Age" ,
+    y = "log(female/male earnings)", 
+    color = "Birth Year"
+  ) +
+  theme_classic() + 
+  theme(panel.grid.major = element_line(color = "grey80"),
+        legend.position = "none")
 
 ```
 
